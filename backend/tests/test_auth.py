@@ -1,6 +1,6 @@
 """OIDC Keycloak authentication tests for Signal Console backend."""
 import pytest
-from httpx import ASGITransport, AsyncClient
+from fastapi.testclient import TestClient
 
 from app.main import create_app
 
@@ -14,7 +14,9 @@ def fresh_app():
 @pytest.mark.asyncio
 async def test_login_redirects_to_keycloak(fresh_app):
     """Test that /auth/login redirects to Keycloak authorization."""
-    async with AsyncClient(transport=ASGITransport(app=fresh_app), base_url="http://test") as ac:
+    async with __import__('httpx').AsyncClient(
+        transport=__import__('httpx').ASGITransport(app=fresh_app), base_url="http://test"
+    ) as ac:
         response = await ac.get("/auth/login")
         # Should redirect to Keycloak authorization page (307 Temporary Redirect)
         assert response.status_code == 307
@@ -23,20 +25,24 @@ async def test_login_redirects_to_keycloak(fresh_app):
 @pytest.mark.asyncio
 async def test_unauthenticated_banks_endpoint_returns_error(fresh_app):
     """Test that /api/v1/banks/ without auth returns 401/403/422 not 307."""
-    async with AsyncClient(transport=ASGITransport(app=fresh_app), base_url="http://test") as ac:
-        response = await ac.get("/api/v1/banks/")
+    app = create_app()
+    client = TestClient(app, raise_server_exceptions=False)
+    try:
+        response = client.get("/api/v1/banks/")
         # Without authentication, should return 401 or similar, NOT 307 redirect
         assert response.status_code in (401, 403, 422), (
-            f"Expected 401/403/422 but got {response.status_code} - "
-            "this may indicate session carry-over from previous test. "
-            "Consider using separate ASGITransport instances."
+            f"Expected 401/403/422 but got {response.status_code}"
         )
+    finally:
+        client.close()
 
 
 @pytest.mark.asyncio
 async def test_health_endpoint_works(fresh_app):
     """Test that /health endpoint works."""
-    async with AsyncClient(transport=ASGITransport(app=fresh_app), base_url="http://test") as ac:
+    async with __import__('httpx').AsyncClient(
+        transport=__import__('httpx').ASGITransport(app=fresh_app), base_url="http://test"
+    ) as ac:
         response = await ac.get("/health")
         assert response.status_code == 200
         data = response.json()
