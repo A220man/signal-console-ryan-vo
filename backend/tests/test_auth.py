@@ -47,3 +47,19 @@ async def test_health_endpoint_works(fresh_app):
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "ok"
+@pytest.mark.asyncio
+async def test_logout_clears_session_cookie(fresh_app):
+    """Test that /auth/logout clears session cookies."""
+    app = create_app()
+    client = TestClient(app, raise_server_exceptions=False)
+    try:
+        # First, set a session cookie by simulating a logged-in state
+        response = client.post("/auth/logout")
+        # Should clear the cookie and return success
+        assert response.status_code == 200
+        data = response.json()
+        assert data["detail"] == "Session cleared"
+        # Verify cookie was cleared
+        assert response.headers.get("set-cookie", "").__contains__("sc_session=") or "sc_session=" in str(response.headers.get("set-cookie", ""))
+    finally:
+        client.close()
