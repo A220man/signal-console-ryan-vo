@@ -30,7 +30,7 @@ async def callback(
     if not code:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Authorization code not received from Keycloak",
+            detail="Authorization code missing",
         )
     
     # Exchange code for tokens
@@ -48,53 +48,40 @@ async def callback(
     
     response.set_cookie(
         key=settings.SESSION_COOKIE_NAME,
-        value=user.id,
+        value=tokens.access_token,
         httponly=True,
-        samesite=settings.SESSION_COOKIE_SAMESITE,
         secure=settings.SESSION_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+        max_age=session_max_age,
         path="/",
-        max_age=session_cookie_max_age,
     )
     
     # Also set refresh token if present
     if tokens.refresh_token:
         response.set_cookie(
-            key="sc_refresh_token",
+            key=settings.SESSION_COOKIE_NAME,
             value=tokens.refresh_token,
             httponly=True,
-            samesite="lax",
-            secure=False,
-            path="/",
+            secure=settings.SESSION_COOKIE_SECURE,
+            samesite=settings.SESSION_COOKIE_SAMESITE,
             max_age=session_max_age,
+            path="/",
         )
     
     # Redirect to frontend dashboard
     return RedirectResponse(url=settings.FRONTEND_URL + "/")
 
+
 @router.post("/logout", include_in_schema=False)
 async def logout(response: Response):
     """Handle Keycloak OAuth logout - clear session cookies."""
-    session_max_age = 86400  # 24 hours
-    
     response.set_cookie(
         key=settings.SESSION_COOKIE_NAME,
         value="",
         httponly=True,
-        samesite=settings.SESSION_COOKIE_SAMESITE,
         secure=settings.SESSION_COOKIE_SECURE,
-        path="/",
+        samesite=settings.SESSION_COOKIE_SAMESITE,
         max_age=0,
-    )
-    
-    response.set_cookie(
-        key="sc_refresh_token",
-        value="",
-        httponly=True,
-        samesite="lax",
-        secure=False,
         path="/",
-        max_age=0,
     )
-    
     return {"detail": "Session cleared"}
-

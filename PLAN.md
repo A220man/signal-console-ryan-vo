@@ -26,7 +26,7 @@ Tests: `backend/tests/test_health.py`, `frontend/src/App.test.tsx`
 
 ### oidc-auth — OIDC Keycloak authentication with sessions
 
-Status: planned
+Status: in_progress
 
 Acceptance:
 - Login redirects to Keycloak
