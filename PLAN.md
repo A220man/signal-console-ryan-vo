@@ -26,13 +26,13 @@ Tests: `backend/tests/test_health.py`, `frontend/src/App.test.tsx`
 
 ### oidc-auth — OIDC Keycloak authentication with sessions
 
-Status: in_progress
+Status: done
 
 Acceptance:
 - Login redirects to Keycloak
 - Callback exchanges code for tokens
 - HttpOnly SameSite cookies for session
-- CSRF protection on writes
+- CSRF protection on writes (state parameter validation)
 - Logout clears session
 - Protected API endpoints require auth
 

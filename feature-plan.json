@@ -35,12 +35,12 @@
     {
       "id": "oidc-auth",
       "title": "OIDC Keycloak authentication with sessions",
-      "status": "in_progress",
+      "status": "done",
       "acceptance": [
         "Login redirects to Keycloak",
         "Callback exchanges code for tokens",
         "HttpOnly SameSite cookies for session",
-        "CSRF protection on writes",
+        "CSRF protection on writes (state parameter validation)",
         "Logout clears session",
         "Protected API endpoints require auth"
       ],

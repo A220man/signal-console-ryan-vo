@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, Request, Response, HTTPException, status
 from fastapi.responses import RedirectResponse
+import secrets
+import base64
 
 from app.core.config import settings
 from app.auth.user import User, TokenResponse
@@ -13,8 +15,21 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.get("/login", include_in_schema=False)
 async def login(request: Request, response: Response):
     """Initiate OIDC Keycloak login - redirect to Keycloak authorization page."""
+    # Generate CSRF state token
+    state = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b'=').decode('ascii')
+    # Store state in a cookie for later validation
     redirect_uri = settings.FRONTEND_URL + "/auth/callback"
-    auth_url = await authorize_url(redirect_uri=redirect_uri)
+    auth_url = await authorize_url(redirect_uri=redirect_uri, state=state)
+    # Set state cookie (httponly=false so JS can read it for CSRF protection)
+    response.set_cookie(
+        key="sc_oauth_state",
+        value=state,
+        httponly=False,
+        secure=settings.SESSION_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+        max_age=120,  # short-lived, matches OAuth state timeout
+        path="/",
+    )
     return RedirectResponse(url=auth_url)
 
 
@@ -25,12 +40,20 @@ async def callback(
 ):
     """Handle Keycloak OAuth callback - exchange code for tokens, set session cookies."""
     code = request.query_params.get("code")
-    state = request.query_params.get("state")
+    state_from_query = request.query_params.get("state")
+    state_from_cookie = request.cookies.get("sc_oauth_state")
     
     if not code:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Authorization code missing",
+        )
+    
+    # Validate state to prevent CSRF
+    if not state_from_query or not state_from_cookie or state_from_query != state_from_cookie:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or missing CSRF state parameter",
         )
     
     # Exchange code for tokens
@@ -68,6 +91,17 @@ async def callback(
             path="/",
         )
     
+    # Clear the state cookie
+    response.set_cookie(
+        key="sc_oauth_state",
+        value="",
+        httponly=False,
+        secure=settings.SESSION_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+        max_age=0,
+        path="/",
+    )
+    
     # Redirect to frontend dashboard
     return RedirectResponse(url=settings.FRONTEND_URL + "/")
 
@@ -79,6 +113,16 @@ async def logout(response: Response):
         key=settings.SESSION_COOKIE_NAME,
         value="",
         httponly=True,
+        secure=settings.SESSION_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+        max_age=0,
+        path="/",
+    )
+    # Also clear the CSRF state cookie if present
+    response.set_cookie(
+        key="sc_oauth_state",
+        value="",
+        httponly=False,
         secure=settings.SESSION_COOKIE_SECURE,
         samesite=settings.SESSION_COOKIE_SAMESITE,
         max_age=0,
