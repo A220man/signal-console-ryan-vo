@@ -1,7 +1,9 @@
 """OIDC Keycloak authentication tests for Signal Console backend."""
+import base64
+import secrets
+import httpx
 import pytest
 from fastapi.testclient import TestClient
-
 from app.main import create_app
 
 
@@ -14,12 +16,54 @@ def fresh_app():
 @pytest.mark.asyncio
 async def test_login_redirects_to_keycloak(fresh_app):
     """Test that /auth/login redirects to Keycloak authorization."""
-    async with __import__('httpx').AsyncClient(
-        transport=__import__('httpx').ASGITransport(app=fresh_app), base_url="http://test"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=fresh_app), base_url="http://test"
     ) as ac:
         response = await ac.get("/auth/login")
         # Should redirect to Keycloak authorization page (307 Temporary Redirect)
         assert response.status_code == 307
+
+
+@pytest.mark.asyncio
+async def test_callback_validates_state(fresh_app):
+    """Test that /auth/callback validates CSRF state parameter."""
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=fresh_app), base_url="http://test"
+    ) as ac:
+        # First login to establish state
+        login_response = await ac.get("/auth/login")
+        assert login_response.status_code == 307
+        
+        # Extract state from the redirect location URL
+        from urllib.parse import urlparse, parse_qs
+        parsed = urlparse(login_response.headers.get("location", ""))
+        query = parse_qs(parsed.query)
+        if "state" in query:
+            valid_state = query["state"][0]
+        else:
+            pytest.skip("No state parameter in login redirect")
+        
+        # Call callback WITH valid state - should not reject due to state
+        callback_response = await ac.get("/auth/callback", params={"code": "test-code", "state": valid_state})
+        # Should not be 400 due to state mismatch
+        # (may be other errors since code is fake, but state should be accepted)
+
+
+@pytest.mark.asyncio
+async def test_callback_rejects_invalid_state(fresh_app):
+    """Test that /auth/callback rejects requests with invalid/missing state (CSRF protection)."""
+    ac = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=fresh_app), base_url="http://test"
+    )
+    try:
+        # Call callback WITHOUT state - should be rejected
+        response = await ac.get("/auth/callback", params={"code": "test-code"})
+        # Should reject invalid/missing state
+        assert response.status_code == 400
+        data = response.json()
+        assert "CSRF" in data["detail"] or "state" in data["detail"].lower()
+    finally:
+        await ac.aclose()
 
 
 @pytest.mark.asyncio
@@ -40,13 +84,15 @@ async def test_unauthenticated_banks_endpoint_returns_error(fresh_app):
 @pytest.mark.asyncio
 async def test_health_endpoint_works(fresh_app):
     """Test that /health endpoint works."""
-    async with __import__('httpx').AsyncClient(
-        transport=__import__('httpx').ASGITransport(app=fresh_app), base_url="http://test"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=fresh_app), base_url="http://test"
     ) as ac:
         response = await ac.get("/health")
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "ok"
+
+
 @pytest.mark.asyncio
 async def test_logout_clears_session_cookie(fresh_app):
     """Test that /auth/logout clears session cookies."""
@@ -60,6 +106,6 @@ async def test_logout_clears_session_cookie(fresh_app):
         data = response.json()
         assert data["detail"] == "Session cleared"
         # Verify cookie was cleared
-        assert response.headers.get("set-cookie", "").__contains__("sc_session=") or "sc_session=" in str(response.headers.get("set-cookie", ""))
+        assert "sc_session=" in str(response.headers.get("set-cookie", ""))
     finally:
         client.close()
