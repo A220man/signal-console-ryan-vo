@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from app.core.config import settings
 from app.core.database import init_db
-from app.api import health, banks
+from app.api import health, banks, memories
 from app.auth.auth_router import router as auth_router
 
 
@@ -36,6 +36,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(banks.router)
     app.include_router(auth_router)  # OIDC Keycloak auth routes
+    app.include_router(memories.router)  # Memory retention API
 
     return app
 
