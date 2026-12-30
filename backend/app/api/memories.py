@@ -60,3 +60,13 @@ async def list_memories(
         "page_size": page_size,
         "total_pages": (total + page_size - 1) // page_size,
     }
+
+@router.patch("/{memory_id}", status_code=status.HTTP_200_OK)
+async def update_memory(
+    memory_id: int,
+    data: dict,
+    db: AsyncSession = Depends(get_db),
+):
+    """Update a memory entry's content, tags, or metadata."""
+    service = MemoryService(db)
+    return await service.update(memory_id, data)

@@ -85,3 +85,36 @@ class MemoryService:
             "page_size": page_size,
             "total_pages": (total + page_size - 1) // page_size,
         }
+
+    async def update(self, memory_id: int, data: dict, user_id: Optional[str] = None) -> Optional[dict]:
+        """Update a memory entry's content, tags, or metadata."""
+        # Verify memory exists
+        memory_result = await self.session.get(Memory, memory_id)
+        if not memory_result:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail=f"Memory {memory_id} not found")
+        
+        memory = memory_result
+        
+        # Only allow updating content, tags, and metadata; mode and created_at are immutable
+        if "content" in data:
+            memory.content = data["content"]
+        if "tags" in data:
+            memory.tags = data.get("tags")
+        if "metadata" in data:
+            memory.extra_data = data.get("metadata")
+        
+        # Note: mode and created_at are immutable
+        
+        self.session.add(memory)
+        await self.session.flush()
+        
+        return {
+            "id": memory.id,
+            "bank_id": memory.bank_id,
+            "content": memory.content,
+            "mode": memory.mode,
+            "tags": memory.tags,
+            "metadata": memory.extra_data,
+            "created_at": memory.created_at.isoformat(),
+        }
